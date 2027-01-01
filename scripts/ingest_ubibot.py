@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -8,10 +9,22 @@ import requests
 def parse_utc(value: str | None) -> datetime | None:
     if not value:
         return None
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def parse_last_values(raw) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
 
 
 def to_float(last_values: dict, field: str) -> float | None:
@@ -40,11 +53,17 @@ def main() -> None:
     resp.raise_for_status()
     payload = resp.json()
 
-    if payload.get("result") != "success":
+    if not isinstance(payload, dict) or payload.get("result") != "success":
         raise RuntimeError(f"UbiBot API error: {payload}")
 
-    channel = payload.get("channel", {})
-    last_values = channel.get("last_values", {})
+    channel = payload.get("channel")
+    if not isinstance(channel, dict):
+        raise RuntimeError("Respuesta sin objeto 'channel' válido.")
+
+    last_values = parse_last_values(channel.get("last_values"))
+    if not last_values:
+        raise RuntimeError("No se pudo parsear 'last_values' o está vacío.")
+
     serial = channel.get("full_serial") or channel.get("serial") or "AE3N245GS1A"
 
     timestamps = []
