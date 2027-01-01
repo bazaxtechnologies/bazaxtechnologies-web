@@ -1,0 +1,38 @@
+name: UbiBot to Azure SQL
+
+on:
+  schedule:
+    - cron: "5 * * * *"   # Cada hora en el minuto 5 (UTC)
+  workflow_dispatch:        # Permite probarlo a mano cuando quieras
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ODBC driver 18 for SQL Server
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc > /dev/null
+          echo "deb [arch=amd64,arm64,armhf] https://packages.microsoft.com/debian/12/prod bookworm main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y sudo apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Install Python dependencies
+        run: pip install requests pyodbc
+
+      - name: Run UbiBot ingestion
+        env:
+          UBIBOT_CHANNEL_ID: "110385"
+          UBIBOT_ACCOUNT_KEY: ${{ secrets.UBIBOT_ACCOUNT_KEY }}
+          SQL_SERVER: ${{ secrets.SQL_SERVER }}
+          SQL_DATABASE: ${{ secrets.SQL_DATABASE }}
+          SQL_USER: ${{ secrets.SQL_USER }}
+          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
+        run: python scripts/ingest_ubibot.py
