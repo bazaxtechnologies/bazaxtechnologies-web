@@ -42,4 +42,14 @@ jobs:
           SQL_DATABASE: ${{ secrets.SQL_DATABASE }}
           SQL_USER: ${{ secrets.SQL_USER }}
           SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
-        run: python scripts/ingest_ubibot.py
+        run: |
+          for attempt in 1 2 3; do
+            echo "Intento $attempt de 3..."
+            if python scripts/ingest_ubibot.py; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
