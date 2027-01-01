@@ -19,13 +19,19 @@
   });
   document.getElementById('year') && (document.getElementById('year').textContent = new Date().getFullYear());
   const form = document.getElementById('contactForm');
+  const feedback = document.getElementById('formFeedback');
   form?.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(form);
     const subject = encodeURIComponent('Consulta desde BAZAX Technologies');
     const body = encodeURIComponent(`Nombre: ${data.get('name')}\nEmail: ${data.get('email')}\nTema: ${data.get('topic')}\n\n${data.get('message')}`);
-    // Sustituye el correo de ejemplo por el email corporativo real antes de publicar.
-    window.location.href = `mailto:CONTACTO@TUDOMINIO.COM?subject=${subject}&body=${body}`;
+    const mailtoUrl = `mailto:jlbazaco@bazaxtechnologies.es?subject=${subject}&body=${body}`;
+    if (feedback) {
+      feedback.textContent = language === 'en'
+        ? 'Opening your email client to jlbazaco@bazaxtechnologies.es...'
+        : 'Abriendo tu cliente de correo hacia jlbazaco@bazaxtechnologies.es...';
+    }
+    window.location.href = mailtoUrl;
   });
   applyLanguage();
 })();
