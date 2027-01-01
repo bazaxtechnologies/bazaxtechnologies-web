@@ -1,9 +1,13 @@
 import json
 import os
+import struct
 import sys
 from datetime import datetime, timezone
 import pyodbc
 import requests
+
+SQL_COPT_SS_ACCESS_TOKEN = 1256
+SQL_SERVER_SCOPE = "https://database.windows.net/.default"
 
 
 def parse_utc(value: str | None) -> datetime | None:
@@ -40,13 +44,36 @@ def to_float(last_values: dict, field: str) -> float | None:
         return None
 
 
+def get_entra_token(tenant_id: str, client_id: str, client_secret: str) -> bytes:
+    token_url = f"https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
+    resp = requests.post(
+        token_url,
+        data={
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scope": SQL_SERVER_SCOPE,
+            "grant_type": "client_credentials",
+        },
+        timeout=30,
+    )
+    resp.raise_for_status()
+    token_data = resp.json()
+    access_token = token_data.get("access_token")
+    if not access_token:
+        raise RuntimeError(f"No se obtuvo access_token de Entra ID: {token_data}")
+
+    token_bytes = access_token.encode("utf-16-le")
+    return struct.pack(f"<I{len(token_bytes)}s", len(token_bytes), token_bytes)
+
+
 def main() -> None:
     channel_id = os.environ["UBIBOT_CHANNEL_ID"]
     account_key = os.environ["UBIBOT_ACCOUNT_KEY"]
     sql_server = os.environ["SQL_SERVER"]
     sql_db = os.environ["SQL_DATABASE"]
-    sql_user = os.environ["SQL_USER"]
-    sql_password = os.environ["SQL_PASSWORD"]
+    tenant_id = os.environ["AZURE_TENANT_ID"]
+    client_id = os.environ["AZURE_CLIENT_ID"]
+    client_secret = os.environ["AZURE_CLIENT_SECRET"]
 
     url = f"https://webapi.ubibot.com/channels/{channel_id}?account_key={account_key}"
     resp = requests.get(url, timeout=30)
@@ -107,13 +134,13 @@ def main() -> None:
         to_float(last_values, "field15"),
     )
 
+    token_struct = get_entra_token(tenant_id, client_id, client_secret)
+
     conn_str = (
         "DRIVER={ODBC Driver 18 for SQL Server};"
         f"SERVER={sql_server},1433;"
         f"DATABASE={sql_db};"
-        f"UID={sql_user};"
-        f"PWD={sql_password};"
-        "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30;"
+        "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=60;"
     )
 
     merge_sql = """
@@ -136,7 +163,7 @@ def main() -> None:
     """
 
     params = (row[0], row[2]) + row
-    with pyodbc.connect(conn_str) as conn:
+    with pyodbc.connect(conn_str, attrs_before={SQL_COPT_SS_ACCESS_TOKEN: token_struct}) as conn:
         with conn.cursor() as cur:
             cur.execute(merge_sql, params)
             conn.commit()
