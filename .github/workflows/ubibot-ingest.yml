@@ -2,7 +2,7 @@ name: UbiBot to Azure SQL
 
 on:
   schedule:
-    - cron: "5 * * * *"   # Cada hora en el minuto 5 (UTC)
+    - cron: "23 * * * *"   # Cada hora en el minuto 23 (UTC)
   workflow_dispatch:        # Permite probarlo a mano cuando quieras
 
 jobs:
